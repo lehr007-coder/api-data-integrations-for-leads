@@ -14,9 +14,11 @@ Do not merge before owner release approval: merging deploys production.
   existing R2 before a CRM request. Archive failure blocks the request.
 - Existing intake, ATTOM, DNC, skip-trace, admin-release and Zillow-review
   callers share this writer. No caller signature or return type changes.
-- CI and deploy run nine synthetic offline tests and type checking. Deployment
+- CI and deploy run ten synthetic offline tests and type checking. Deployment
   uses the committed lockfile with lifecycle scripts disabled. `keep_vars=true`
-  preserves installed vars; no credentials are installed or rotated.
+  preserves installed vars; no credentials are installed or rotated. Account ID
+  is pinned, and a read-only preflight rejects a replacement KV namespace or
+  wrong account before deployment. Unavailable metadata also blocks release.
 
 ## Recorded baseline — recheck immediately before release
 
