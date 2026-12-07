@@ -28,6 +28,7 @@ export function smartyStatusRoute(env: Env): Response {
   return Response.json({
     ok: true,
     provider: 'smarty',
+    executionHeld: true,
     configured: Boolean(env.SMARTY_AUTH_ID && env.SMARTY_AUTH_TOKEN),
     hasAuthId: Boolean(env.SMARTY_AUTH_ID),
     hasAuthToken: Boolean(env.SMARTY_AUTH_TOKEN),
@@ -35,7 +36,7 @@ export function smartyStatusRoute(env: Env): Response {
   });
 }
 
-export async function smartyUsStreetRoute(request: Request, env: Env): Promise<Response> {
+async function retainedSmartyUsStreetRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -88,4 +89,19 @@ export async function smartyUsStreetRoute(request: Request, env: Env): Promise<R
       error: error instanceof Error ? error.message : 'Unknown Smarty request error'
     }, { status: 500 });
   }
+}
+
+// Preserve the implementation without exposing a paid request path. Re-enabling
+// requires verified entitlement/cost protection and a separately approved code release.
+export async function smartyUsStreetRoute(request: Request, env: Env): Promise<Response> {
+  if (!isAuthorized(request, env)) {
+    return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return Response.json({
+    ok: false,
+    held: true,
+    provider: 'smarty',
+    code: 'PROVIDER_ENTITLEMENT_UNVERIFIED',
+    error: 'Smarty execution is held until provider entitlement and spending protection are independently verified and an exact release is approved.'
+  }, { status: 423 });
 }

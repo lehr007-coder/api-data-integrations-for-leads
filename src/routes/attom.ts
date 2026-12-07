@@ -388,12 +388,13 @@ export function attomStatusRoute(env: Env): Response {
   return Response.json({
     ok: true,
     provider: 'attom',
+    executionHeld: true,
     configured: Boolean(env.ATTOM_API_KEY),
     baseUrl: env.ATTOM_BASE_URL || 'https://api.gateway.attomdata.com/propertyapi/v1.0.0'
   });
 }
 
-export async function attomPropertyRoute(request: Request, env: Env): Promise<Response> {
+async function retainedAttomPropertyRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -420,7 +421,7 @@ export async function attomPropertyRoute(request: Request, env: Env): Promise<Re
   }
 }
 
-export async function attomBatchRoute(request: Request, env: Env): Promise<Response> {
+async function retainedAttomBatchRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -554,7 +555,7 @@ async function runForeclosureSearches(
   };
 }
 
-export async function attomForeclosureFeedRoute(request: Request, env: Env): Promise<Response> {
+async function retainedAttomForeclosureFeedRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -582,7 +583,7 @@ export async function attomForeclosureFeedRoute(request: Request, env: Env): Pro
   }
 }
 
-export async function runAttomForeclosureMonitor(env: Env): Promise<Record<string, unknown>> {
+async function retainedRunAttomForeclosureMonitor(env: Env): Promise<Record<string, unknown>> {
   if (!env.ATTOM_API_KEY) {
     return { ok: false, skipped: true, error: 'ATTOM_API_KEY is not configured.' };
   }
@@ -597,4 +598,38 @@ export async function runAttomForeclosureMonitor(env: Env): Promise<Record<strin
   }
 
   return runForeclosureSearches(env, searches);
+}
+
+// Retained provider implementations above are deliberately not wired to routes or cron.
+// Releasing this quarantine requires verified entitlement/cost protection and a reviewed
+// code change; credential presence or a CRM import policy cannot authorize spending.
+const ATTOM_HOLD = {
+  ok: false,
+  held: true,
+  provider: 'attom',
+  code: 'PROVIDER_ENTITLEMENT_UNVERIFIED',
+  error: 'ATTOM execution is held until provider entitlement and spending protection are independently verified and an exact release is approved.'
+} as const;
+
+function heldAttomRoute(request: Request, env: Env): Response {
+  if (!isAuthorized(request, env)) {
+    return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return Response.json(ATTOM_HOLD, { status: 423 });
+}
+
+export async function attomPropertyRoute(request: Request, env: Env): Promise<Response> {
+  return heldAttomRoute(request, env);
+}
+
+export async function attomBatchRoute(request: Request, env: Env): Promise<Response> {
+  return heldAttomRoute(request, env);
+}
+
+export async function attomForeclosureFeedRoute(request: Request, env: Env): Promise<Response> {
+  return heldAttomRoute(request, env);
+}
+
+export async function runAttomForeclosureMonitor(_env: Env): Promise<Record<string, unknown>> {
+  return { ...ATTOM_HOLD, skipped: true };
 }
