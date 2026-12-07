@@ -18,8 +18,8 @@ export interface ImportPolicyDecision {
 const POLICY_KEY = 'admin/import-policy.json';
 
 export const DEFAULT_IMPORT_POLICY: ImportPolicy = {
-  syncToGhl: true,
-  dryRun: false,
+  syncToGhl: false,
+  dryRun: true,
   requireContactForGhl: true,
   allowedLeadTypes: [
     'foreclosure',
