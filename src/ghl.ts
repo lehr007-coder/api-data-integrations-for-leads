@@ -61,15 +61,10 @@ function buildContactPayload(env: Env, lead: NormalizedLead): Record<string, unk
     address1: lead.propertyAddress,
     source: lead.sourceProvider || 'api-public-record',
     tags,
-    customFields: [
-      { key: 'lead_type', field_value: lead.leadType },
-      { key: 'lead_source', field_value: lead.sourceProvider || 'api-public-record' },
-      { key: 'seller_equity', field_value: lead.estimatedEquity ?? '' },
-      { key: 'seller_estimated_value', field_value: lead.estimatedValue ?? '' },
-      { key: 'lead_priority_label', field_value: lead.leadPriorityLabel },
-      { key: 'compliance_status', field_value: lead.complianceStatus },
-      { key: 'cloudflare_record_ref', field_value: lead.cloudflareRecordRef }
-    ]
+    // The remaining summary keys are absent or Ylopo-owned; retain them in R2.
+    ...(lead.leadPriorityLabel ? {
+      customFields: [{ key: 'lead_priority_label', field_value: lead.leadPriorityLabel }]
+    } : {})
   };
 }
 
@@ -78,6 +73,20 @@ export async function createOrUpdateGhlContact(env: Env, lead: NormalizedLead): 
   const payload = buildContactPayload(env, lead);
 
   try {
+    await env.RAW_PAYLOADS.put(
+      `${lead.cloudflareRecordRef}.crm-summary.json`,
+      JSON.stringify({
+        lead_type: lead.leadType,
+        lead_source: lead.sourceProvider || 'api-public-record',
+        seller_equity: lead.estimatedEquity ?? '',
+        seller_estimated_value: lead.estimatedValue ?? '',
+        lead_priority_label: lead.leadPriorityLabel,
+        compliance_status: lead.complianceStatus,
+        cloudflare_record_ref: lead.cloudflareRecordRef
+      }),
+      { httpMetadata: { contentType: 'application/json' } }
+    );
+
     const res = await fetch(url, {
       method: 'POST',
       headers: ghlHeaders(env),

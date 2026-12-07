@@ -21,9 +21,27 @@ was used; the search was cleared afterward. Pipeline and object mappings remain
 unverified. The separate existing MCP's custom-field and pipeline reads returned
 401 Invalid Private Integration token; no credential was replaced or exposed.
 
-The safe-policy default fix does not solve these mappings or authorize a live
-import. Keep CRM acceptance held until field ownership, approved destination
-keys/IDs and downstream effects are established. Do not create new fields, map
-similar names, reuse Ylopo fields, or submit a synthetic lead to production to
-manufacture acceptance. Existing explicitly enabled policies remain enabled;
-the proposed fix changes fallback/reset defaults, not installed policy data.
+## Implemented storage mapping (PR #2, not yet released)
+
+Follow the existing data strategy without creating or repurposing CRM fields:
+
+- Native contact identity/address fields are unchanged; lead source uses the
+  native `source` property already present in the payload.
+- Only the exact existing `lead_priority_label` custom field is sent, and only
+  when nonempty. No empty-value clearing or Ylopo-field substitution occurs.
+- All seven summary values are retained in existing private `RAW_PAYLOADS` R2
+  storage at `<cloudflareRecordRef>.crm-summary.json` before any contact request.
+  If this archive write fails, no CRM request is attempted. The existing
+  authenticated record-access boundary remains unchanged.
+
+This resolves the unsafe payload mapping without losing summary values or
+changing CRM field definitions, bindings or integrations. It deliberately does
+not make the missing values available as new searchable CRM custom fields.
+Existing explicitly enabled policies remain enabled; only fallback/reset
+defaults change. Reset therefore disables sync instead of enabling it.
+
+Offline synthetic tests verify archive/payload contents, archive-before-request,
+no request on archive failure and no priority clearing. Real CRM acceptance and
+downstream workflow effects remain untested; do not submit a lead to production
+to manufacture acceptance. Main merges automatically deploy production with its
+existing hourly schedule, so release requires separate approval.
