@@ -70,3 +70,10 @@ Retain provider sync receipts in existing R2 first. If a genuine CRM reporting r
 4. Inspect object-created/updated triggers, apps and notification effects. Create schemas and run live acceptance only under separate explicit approval.
 
 This proposal clears missing design work for review; it does not claim installed mappings or full CRM acceptance.
+
+
+## Capacity gate resolved: current location is full — December 7, 2026
+
+A fresh native Settings → Objects read confirms ten existing custom objects and a disabled Add custom object control. HighLevel's [current official limit](https://help.gohighlevel.com/support/solutions/articles/155000006631-custom-objects-in-all-plans-higher-limit) is ten per location across all plans, with no upgrade above that cap. The three proposed schemas cannot currently be created in this location while preserving its existing objects. No deletion, repurposing, migration or paid upgrade is proposed or authorized. This resolves the capacity diagnosis, not schema installation.
+
+For the permitted read-only property lane, retain source-labelled results in the helper output and existing private evidence design; no CRM object is required to inspect county records. Existing R2 raw/summary storage remains implemented, but the new helper does not upload anything. Full CRM event/object acceptance stays blocked until an owner-approved architecture/capacity decision is made. R2 is not relabelled as searchable CRM object acceptance. Do not trigger any existing object's workflows to work around the cap.

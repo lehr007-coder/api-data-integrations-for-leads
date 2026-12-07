@@ -27,3 +27,18 @@ test('fails closed on HTTP, service, schema and identity errors',async()=>{
 test('bounds county response bytes',async()=>{
  await assert.rejects(readParcel(folio,async()=>new Response(' '.repeat(131073))),/too large/);
 });
+
+test('parcel-only payload stays held through existing intake safety gates offline',async()=>{
+ const { scoreLead } = await import('../src/score.ts');
+ const { evaluateCompliance, applyComplianceDecision } = await import('../src/compliance.ts');
+ const { evaluateDistributionReadiness } = await import('../src/distribution-feeder.ts');
+ const { evaluateImportPolicy } = await import('../src/import-policy.ts');
+ const result=await readParcel(folio,async()=>Response.json({features:[{attributes:record}]}));
+ const scored=scoreLead(normalizeLead(result.intake_payload,'synthetic'));
+ const lead=applyComplianceDecision(scored,evaluateCompliance(scored));
+ assert.equal(evaluateDistributionReadiness(lead).distribute,false);
+ const missingPolicy={RAW_PAYLOADS:{get:async()=>null}};
+ assert.equal((await evaluateImportPolicy(missingPolicy,lead)).allowGhlSync,false);
+ const explicitContactRequired={RAW_PAYLOADS:{get:async()=>({json:async()=>({syncToGhl:true,dryRun:false,requireContactForGhl:true})})}};
+ assert.equal((await evaluateImportPolicy(explicitContactRequired,lead)).allowGhlSync,false);
+});
