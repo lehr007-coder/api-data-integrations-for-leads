@@ -1,6 +1,7 @@
 name = "api-data-integrations-for-leads"
 main = "src/index.ts"
 compatibility_date = "2026-05-27"
+keep_vars = true
 
 [vars]
 GHL_BASE_URL = "https://services.leadconnectorhq.com"
