@@ -17,10 +17,13 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci --include=dev --ignore-scripts
+
+      - name: Offline safety tests
+        run: npm test
 
       - name: Type Check
         run: npm run check
@@ -31,6 +34,25 @@ jobs:
           node -e "const fs=require('fs'); const p='wrangler.toml'; fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('ADD_KV_NAMESPACE_ID', process.env.DEDUPE_KV_NAMESPACE_ID));"
         env:
           DEDUPE_KV_NAMESPACE_ID: ${{ secrets.DEDUPE_KV_NAMESPACE_ID }}
+
+      - name: Verify existing account and KV target without writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { validateReleaseTarget } from './scripts/release-target.mjs';
+          const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+          if (account !== '0424a0a1799c8b3b7f0947a4e3a202ba') throw new Error('release_account_mismatch');
+          const url = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/api-data-integrations-for-leads/settings`;
+          const response = await fetch(url, { headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(20000) });
+          if (!response.ok) throw new Error('release_metadata_read_failed');
+          const data = await response.json();
+          if (!data.success) throw new Error('release_metadata_read_failed');
+          validateReleaseTarget(readFileSync('wrangler.toml', 'utf8'), account, data.result.bindings);
+          console.log('PASS existing account and KV target');
+          JS
 
       - name: Deploy Worker
         run: npx wrangler deploy

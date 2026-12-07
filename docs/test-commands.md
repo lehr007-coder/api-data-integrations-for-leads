@@ -156,7 +156,12 @@ curl -X PUT "https://api-data-integrations-for-leads.YOUR_SUBDOMAIN.workers.dev/
   }'
 ```
 
-Reset to defaults:
+Reset to defaults (`syncToGhl: false`, `dryRun: true`):
+
+Missing, unreadable, or incomplete stored policies do not enable CRM sync. An
+authorized operator must explicitly set both `syncToGhl: true` and `dryRun: false`
+to opt in. These commands change live state; offline regression tests use only
+synthetic data and in-memory storage (`npm test`, Node.js 24 or later).
 
 ```bash
 curl -X POST "https://api-data-integrations-for-leads.YOUR_SUBDOMAIN.workers.dev/admin/import-policy" \
