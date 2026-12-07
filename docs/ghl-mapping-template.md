@@ -102,6 +102,8 @@ Map these logical stages to the closest existing stage. Do not create new stages
 
 ## Custom Objects
 
+December 7 read-only inventory found no exact compatible intake object. See [verified object/provider readiness](intake-object-provider-readiness-2026-12-07.md). Blank IDs below are intentional unresolved gates, not instructions to create or repurpose Transaction OS/Ylopo objects.
+
 Use objects wherever possible for repeatable records instead of Contact fields.
 
 | Object | Object ID | Required | Purpose |
