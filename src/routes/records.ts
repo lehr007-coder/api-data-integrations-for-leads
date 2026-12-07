@@ -179,6 +179,53 @@ function recordRefFromKey(key: string): string {
   return match ? key.slice(0, -match.suffix.length) : key;
 }
 
+// Review only the bounded listed page. Callback assertions never establish verification.
+async function reviewPage(env: Env, objects: R2Object[], truncated: boolean) {
+  const groups = new Map<string, any>();
+  let unreadable = 0;
+  // Sequential reads cap outstanding R2 work as well as the total page size.
+  for (const object of objects) {
+    const stage = stageFromKey(object.key);
+    if (stage === 'unknown') continue;
+    const ref = recordRefFromKey(object.key);
+    const group = groups.get(ref) || {
+      cloudflareRecordRef: ref, observedObjects: 0, latestObservedStage: stage,
+      latestObservedUpload: object.uploaded?.toISOString(), disposition: 'review_required',
+      screeningAcceptance: 'not_observed', providerOrResultReferencePresent: false,
+      sourceReferencePresent: false, unreadableObjects: 0
+    };
+    group.observedObjects++;
+    const uploaded = object.uploaded?.toISOString();
+    if (uploaded && (!group.latestObservedUpload || uploaded > group.latestObservedUpload)) {
+      group.latestObservedStage = stage;
+      group.latestObservedUpload = uploaded;
+    }
+    try {
+      if (object.size > 262144) throw new Error('Review object exceeds byte budget');
+      const record = await readJson(env, object.key);
+      if (!record) throw new Error('Missing object');
+      group.sourceReferencePresent ||= Boolean(record.evidenceRef || record.source || record.feeder);
+      if (stage === 'dnc' || stage === 'skipTrace' || stage === 'screeningEvidence') {
+        group.screeningAcceptance = 'unverified';
+        group.disposition = 'held';
+        group.providerOrResultReferencePresent ||= Boolean(record.input?.provider || record.input?.result_id);
+      }
+      if (stage === 'adminHold') group.disposition = 'held';
+    } catch {
+      unreadable++;
+      group.unreadableObjects++;
+    }
+    groups.set(ref, group);
+  }
+  return {
+    scope: 'listed_page_only', complete: !truncated && unreadable === 0,
+    objectsInspected: objects.length, unreadableObjects: unreadable,
+    latestStageMeaning: 'latest upload observed on this page, not a complete lifecycle',
+    verificationPolicy: 'Stored screening assertions do not prove provider authenticity, contact identity or consent.',
+    records: [...groups.values()]
+  };
+}
+
 export async function recordListRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
@@ -196,8 +243,11 @@ export async function recordListRoute(request: Request, env: Env): Promise<Respo
       cursor
     });
 
+    const review = url.searchParams.get('review') === '1'
+      ? await reviewPage(env, listed.objects, listed.truncated) : undefined;
     return Response.json({
       ok: true,
+      review,
       truncated: listed.truncated,
       cursor: listed.truncated ? listed.cursor : undefined,
       records: listed.objects.map((object) => ({
@@ -207,7 +257,7 @@ export async function recordListRoute(request: Request, env: Env): Promise<Respo
         size: object.size,
         uploaded: object.uploaded?.toISOString()
       }))
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return Response.json({
       ok: false,
