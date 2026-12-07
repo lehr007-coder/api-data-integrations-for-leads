@@ -1,9 +1,10 @@
 import { normalizeLead } from '../normalize';
 import { scoreLead } from '../score';
 import { evaluateCompliance, applyComplianceDecision } from '../compliance';
-import { createOrUpdateGhlContact, createReadyLeadActions, type Env, type GhlActionResult } from '../ghl';
+import type { Env } from '../ghl';
+import { holdScreeningLead, storeScreeningEvidence } from '../screening-evidence';
 import { evaluateImportPolicy, storeImportHold } from '../import-policy';
-import type { IntakeLeadPayload, NormalizedLead } from '../types';
+import type { IntakeLeadPayload } from '../types';
 
 type DncStatus = 'clear' | 'blocked' | 'direct_mail_only';
 
@@ -53,107 +54,26 @@ async function readProcessedPayload(env: Env, cloudflareRecordRef: string): Prom
   throw new Error(`Record not found for ${cloudflareRecordRef}.`);
 }
 
-function withoutRoutingHoldTags(tags: string[]): string[] {
-  const remove = new Set([
-    'needs-dnc-check',
-    'api-feed-dnc-check-first',
-    'api-feed-skip-trace-first',
-    'needs-skip-trace'
-  ]);
-  return tags.filter((tag) => !remove.has(tag));
-}
-
-function applyDncStatus(lead: NormalizedLead, input: DncCompleteRequest): NormalizedLead {
-  const status = input.dnc_status || 'clear';
-  const inputTags = Array.isArray(input.tags) ? input.tags.map(String) : [];
-  const tags = new Set([...withoutRoutingHoldTags(lead.tags), ...inputTags]);
-
-  tags.add(`dnc-${status.replaceAll('_', '-')}`);
-  tags.add('dnc-check-complete');
-
-  if (input.provider) tags.add(`dnc-provider-${input.provider}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
-
-  if (status === 'blocked') {
-    tags.add('api-feed-do-not-distribute');
-    return {
-      ...lead,
-      complianceStatus: 'blocked',
-      tags: Array.from(tags)
-    };
-  }
-
-  if (status === 'direct_mail_only') {
-    tags.add('api-feed-direct-mail-only');
-    return {
-      ...lead,
-      complianceStatus: 'approved',
-      tags: Array.from(tags)
-    };
-  }
-
-  tags.add('api-feed-distribution-ready');
-  return {
-    ...lead,
-    complianceStatus: 'approved',
-    tags: Array.from(tags)
-  };
-}
-
-function routeFor(status: DncStatus): 'ready' | 'blocked' | 'direct_mail_only' {
-  if (status === 'blocked') return 'blocked';
-  if (status === 'direct_mail_only') return 'direct_mail_only';
-  return 'ready';
-}
-
-async function createActionsOnce(
-  env: Env,
-  cloudflareRecordRef: string,
-  route: string,
-  contactId: string | undefined,
-  lead: NormalizedLead
-): Promise<GhlActionResult | undefined> {
-  if (route !== 'ready' || !contactId) return undefined;
-
-  const key = `${cloudflareRecordRef}.ghl-ready-actions.json`;
-  const existing = await env.RAW_PAYLOADS.get(key);
-  if (existing) {
-    const record: any = await existing.json();
-    return {
-      ok: true,
-      noteId: record?.action?.noteId,
-      taskId: record?.action?.taskId
-    };
-  }
-
-  const action = await createReadyLeadActions(env, contactId, lead);
-  await env.RAW_PAYLOADS.put(
-    key,
-    JSON.stringify({ createdAt: new Date().toISOString(), action }, null, 2),
-    { httpMetadata: { contentType: 'application/json' } }
-  );
-  return action;
-}
-
 export async function dncCompleteRoute(request: Request, env: Env): Promise<Response> {
   try {
     if (!isAuthorized(request, env)) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!env.GHL_API_TOKEN) {
-      return Response.json({ ok: false, error: 'GHL_API_TOKEN is not configured.' }, { status: 503 });
-    }
-
     const input = await request.json() as DncCompleteRequest;
     const cloudflareRecordRef = clean(input.cloudflareRecordRef);
-    const dncStatus = input.dnc_status || 'clear';
+    const dncStatus = input.dnc_status;
 
-    if (!cloudflareRecordRef) {
+    if (!cloudflareRecordRef || !/^[a-zA-Z0-9_-]{1,128}$/.test(cloudflareRecordRef)) {
       return Response.json({ ok: false, error: 'cloudflareRecordRef is required.' }, { status: 400 });
     }
 
-    if (!['clear', 'blocked', 'direct_mail_only'].includes(dncStatus)) {
+    if (dncStatus !== 'clear' && dncStatus !== 'blocked' && dncStatus !== 'direct_mail_only') {
       return Response.json({ ok: false, error: 'dnc_status must be clear, blocked, or direct_mail_only.' }, { status: 400 });
+    }
+
+    if (!clean(input.provider) || !clean(input.result_id)) {
+      return Response.json({ ok: false, error: 'provider and result_id are required as unverified evidence references.' }, { status: 400 });
     }
 
     const payload = await readProcessedPayload(env, cloudflareRecordRef);
@@ -161,39 +81,23 @@ export async function dncCompleteRoute(request: Request, env: Env): Promise<Resp
     const scored = scoreLead(normalized);
     const compliance = evaluateCompliance(scored);
     const compliantLead = applyComplianceDecision(scored, compliance);
-    const routedLead = applyDncStatus(compliantLead, input);
-    const importDecision = await evaluateImportPolicy(env, routedLead);
-    const ghl = importDecision.allowGhlSync
-      ? await createOrUpdateGhlContact(env, routedLead)
-      : { ok: false, error: importDecision.reason };
-
-    if (!importDecision.allowGhlSync) {
-      await storeImportHold(env, cloudflareRecordRef, routedLead, importDecision);
-    }
-
-    const route = routeFor(dncStatus);
-    const action = await createActionsOnce(env, cloudflareRecordRef, route, ghl.contactId, routedLead);
-
-    await env.RAW_PAYLOADS.put(
-      `${cloudflareRecordRef}.dnc-complete.json`,
-      JSON.stringify({
-        completedAt: new Date().toISOString(),
-        input: {
-          cloudflareRecordRef,
-          dnc_status: dncStatus,
-          provider: input.provider,
-          result_id: input.result_id,
-          notes: input.notes,
-          tags: input.tags || []
-        },
-        route,
-        payload,
-        importPolicy: importDecision,
-        ghl,
-        action
-      }, null, 2),
-      { httpMetadata: { contentType: 'application/json' } }
-    );
+    const routedLead = holdScreeningLead({
+      ...compliantLead,
+      complianceStatus: dncStatus === 'blocked' ? 'blocked' : compliantLead.complianceStatus,
+      tags: [...compliantLead.tags, ...(Array.isArray(input.tags) ? input.tags.map(String) : [])]
+    });
+    const importDecision = {
+      ...await evaluateImportPolicy(env, routedLead), allowGhlSync: false,
+      reason: 'Screening callbacks record unverified evidence only; separate CRM approval and downstream verification are required.'
+    };
+    const ghl = { ok: false, error: importDecision.reason };
+    await storeImportHold(env, cloudflareRecordRef, routedLead, importDecision);
+    const route = 'admin_hold';
+    const evidenceRef = await storeScreeningEvidence(env, cloudflareRecordRef, 'dnc', {
+      completedAt: new Date().toISOString(),
+      input: { cloudflareRecordRef, dnc_status: dncStatus, provider: input.provider, result_id: input.result_id, notes: input.notes, tags: input.tags || [] },
+      route, screening_result: dncStatus, payload, importPolicy: importDecision, ghl
+    });
 
     return Response.json({
       ok: true,
@@ -201,7 +105,9 @@ export async function dncCompleteRoute(request: Request, env: Env): Promise<Resp
       route,
       ghl,
       importPolicy: importDecision,
-      action,
+      evidenceRef,
+      providerVerified: false,
+      screening_result: dncStatus,
       lead: routedLead
     });
   } catch (error) {

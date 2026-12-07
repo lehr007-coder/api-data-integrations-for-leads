@@ -92,6 +92,9 @@ export async function adminReleaseRoute(request: Request, env: Env): Promise<Res
     }
 
     const hold: any = await holdObject.json();
+    if (Array.isArray(hold.lead?.tags) && hold.lead.tags.includes('screening-evidence-only')) {
+      return Response.json({ ok: false, error: 'Unverified screening evidence cannot be released through the generic admin path.' }, { status: 409 });
+    }
     const lead: NormalizedLead = {
       ...hold.lead,
       tags: Array.from(new Set([

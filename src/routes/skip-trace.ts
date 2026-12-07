@@ -1,7 +1,8 @@
 import { normalizeLead } from '../normalize';
 import { scoreLead } from '../score';
 import { evaluateCompliance, applyComplianceDecision } from '../compliance';
-import { createOrUpdateGhlContact, type Env } from '../ghl';
+import type { Env } from '../ghl';
+import { holdScreeningLead, storeScreeningEvidence } from '../screening-evidence';
 import { evaluateDistributionReadiness, applyDistributionDecision } from '../distribution-feeder';
 import { evaluateImportPolicy, storeImportHold } from '../import-policy';
 import type { IntakeLeadPayload } from '../types';
@@ -32,9 +33,10 @@ function clean(value: unknown): string | undefined {
 }
 
 async function readPendingRecord(env: Env, cloudflareRecordRef: string): Promise<any> {
-  const object = await env.RAW_PAYLOADS.get(`${cloudflareRecordRef}.attom.json`);
+  const object = await env.RAW_PAYLOADS.get(`${cloudflareRecordRef}.attom.json`)
+    || await env.RAW_PAYLOADS.get(`${cloudflareRecordRef}.json`);
   if (!object) {
-    throw new Error(`Pending ATTOM record not found for ${cloudflareRecordRef}.`);
+    throw new Error(`Pending intake record not found for ${cloudflareRecordRef}.`);
   }
 
   return object.json();
@@ -67,14 +69,10 @@ export async function skipTraceCompleteRoute(request: Request, env: Env): Promis
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!env.GHL_API_TOKEN) {
-      return Response.json({ ok: false, error: 'GHL_API_TOKEN is not configured.' }, { status: 503 });
-    }
-
     const input = await request.json() as SkipTraceCompleteRequest;
     const cloudflareRecordRef = clean(input.cloudflareRecordRef);
 
-    if (!cloudflareRecordRef) {
+    if (!cloudflareRecordRef || !/^[a-zA-Z0-9_-]{1,128}$/.test(cloudflareRecordRef)) {
       return Response.json({ ok: false, error: 'cloudflareRecordRef is required.' }, { status: 400 });
     }
 
@@ -89,42 +87,33 @@ export async function skipTraceCompleteRoute(request: Request, env: Env): Promis
     const compliance = evaluateCompliance(scored);
     const compliantLead = applyComplianceDecision(scored, compliance);
     const feeder = evaluateDistributionReadiness(compliantLead);
-    const routedLead = applyDistributionDecision(compliantLead, feeder);
-    const importDecision = await evaluateImportPolicy(env, routedLead);
-    const ghl = importDecision.allowGhlSync
-      ? await createOrUpdateGhlContact(env, routedLead)
-      : { ok: false, error: importDecision.reason };
-
-    if (!importDecision.allowGhlSync) {
-      await storeImportHold(env, cloudflareRecordRef, routedLead, importDecision);
-    }
-
-    await env.RAW_PAYLOADS.put(
-      `${cloudflareRecordRef}.skip-trace-complete.json`,
-      JSON.stringify({
-        completedAt: new Date().toISOString(),
-        input: {
-          cloudflareRecordRef,
-          hasEmail: Boolean(input.email),
-          hasPhone: Boolean(input.phone),
-          tags: input.tags || []
-        },
-        payload,
-        compliance,
-        feeder,
-        importPolicy: importDecision,
-        ghl
-      }, null, 2),
-      { httpMetadata: { contentType: 'application/json' } }
-    );
+    const routedLead = holdScreeningLead(applyDistributionDecision(compliantLead, feeder));
+    const screeningCompliance = {
+      ...compliance, status: routedLead.complianceStatus,
+      canCall: false, canText: false, canEmail: false, canDirectMail: false,
+      reason: 'Contact identity and screening evidence require independent review.'
+    };
+    const importDecision = {
+      ...await evaluateImportPolicy(env, routedLead), allowGhlSync: false,
+      reason: 'Contact append callbacks record unverified evidence only; separate CRM approval and identity verification are required.'
+    };
+    const ghl = { ok: false, error: importDecision.reason };
+    await storeImportHold(env, cloudflareRecordRef, routedLead, importDecision);
+    const evidenceRef = await storeScreeningEvidence(env, cloudflareRecordRef, 'skip-trace', {
+      completedAt: new Date().toISOString(),
+      input: { cloudflareRecordRef, hasEmail: Boolean(input.email), hasPhone: Boolean(input.phone), tags: input.tags || [] },
+      route: 'admin_hold', payload, compliance: screeningCompliance, feeder, importPolicy: importDecision, ghl, contactIdentityVerified: false
+    });
 
     return Response.json({
       ok: true,
       cloudflareRecordRef,
-      route: importDecision.allowGhlSync ? feeder.route : 'admin_hold',
+      route: 'admin_hold',
+      evidenceRef,
+      contactIdentityVerified: false,
       ghl,
       importPolicy: importDecision,
-      compliance,
+      compliance: screeningCompliance,
       feeder,
       lead: routedLead
     });

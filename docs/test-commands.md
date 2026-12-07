@@ -301,7 +301,7 @@ curl -X POST "https://api-data-integrations-for-leads.YOUR_SUBDOMAIN.workers.dev
   }'
 ```
 
-When `dnc_status` is `clear`, the Worker updates the GHL contact, adds `api-feed-distribution-ready`, then creates one GHL note and one open follow-up task. The note/task creation is idempotent per `cloudflareRecordRef`.
+Screening safety revision: both callbacks are evidence-only and return `route: admin_hold`, `allowGhlSync: false` and an `evidenceRef`. A DNC request must explicitly supply `dnc_status`, `provider` and `result_id`; these are unverified evidence references, not proof of screening/consent. No callback creates or updates a CRM contact, note or task, even when the stored import policy enables sync. The generic admin release rejects screening holds with HTTP 409. Replays append a separate private R2 receipt. See [capacity and screening design](intake-capacity-screening-design.md). Do not run these live sample POSTs without separate authorization; offline tests use synthetic records and in-memory storage only.
 
 ## Inspect Record Status
 

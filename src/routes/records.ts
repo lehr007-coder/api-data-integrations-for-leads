@@ -49,7 +49,10 @@ function summarizeStage(stage: string, record: any): Record<string, unknown> {
     return {
       exists: true,
       completedAt: record.completedAt,
-      route: record.feeder?.route,
+      route: record.route || record.feeder?.route,
+      evidenceRef: record.evidenceRef,
+      providerVerified: record.providerVerified,
+      contactIdentityVerified: record.contactIdentityVerified,
       contactAppended: {
         hasEmail: Boolean(record.input?.hasEmail),
         hasPhone: Boolean(record.input?.hasPhone)
@@ -64,6 +67,8 @@ function summarizeStage(stage: string, record: any): Record<string, unknown> {
       exists: true,
       completedAt: record.completedAt,
       route: record.route,
+      evidenceRef: record.evidenceRef,
+      providerVerified: record.providerVerified,
       dncStatus: record.input?.dnc_status,
       provider: record.input?.provider,
       resultId: record.input?.result_id,
@@ -132,6 +137,7 @@ export async function recordStatusRoute(request: Request, env: Env): Promise<Res
     }
 
     const currentRoute =
+      (stages.adminHold as any).lead?.tags?.includes('screening-evidence-only') ? 'admin_hold' :
       (stages.readyActions as any).exists ? 'worked' :
       (stages.adminRelease as any).exists ? 'admin_released' :
       (stages.adminHold as any).exists ? 'admin_hold' :
@@ -161,11 +167,14 @@ function boundedLimit(value: string | null): number {
 }
 
 function stageFromKey(key: string): string {
+  if (key.includes('.screening/')) return 'screeningEvidence';
   const match = STAGES.find((stage) => key.endsWith(stage.suffix));
   return match?.key || 'unknown';
 }
 
 function recordRefFromKey(key: string): string {
+  const receipt = key.indexOf('.screening/');
+  if (receipt > 0) return key.slice(0, receipt);
   const match = STAGES.find((stage) => key.endsWith(stage.suffix));
   return match ? key.slice(0, -match.suffix.length) : key;
 }
