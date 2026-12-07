@@ -59,3 +59,8 @@ Used the owner's unlocked saved-login access and existing Smarty Google sign-in;
 - Apple Passwords search for `smarty` returned zero matches. Chrome's internal password-manager URL was blocked by browser policy; no bypass was attempted. The existing provider-native Google sign-in supplied the safe alternate account access.
 
 The account checks replace the earlier generic eligibility uncertainty with concrete suspended/expired account findings. Neither observed paid-capable provider currently qualifies for an approved free live lookup. Restoring service would require separately authorized account/license action and, for Smarty, a verified existing Auth-ID match before any exact credential installation approval. No purchase, renewal, new trial, lookup, CRM write, workflow or message was performed.
+
+
+## Free property-provider path verified — December 7, 2026
+
+The first qualified read-only property source is now Miami-Dade County GIS Parcels, not Census geocoding. See [publisher, access, mapping and live verification](apis/miami-dade-parcels.md). The fixed public county endpoint returned a real folio and property address, independently confirmed in the publisher's public parcel dataset. The bounded helper `node scripts/miami-dade-parcel.mjs 0141370230020` returns an intake-shaped enrichment payload without any intake POST, credential, storage or CRM call. All 20 tests and typechecking pass. This resolves usable property-source selection for a read-only lane. It does not enable CRM ingestion, provide owners/contact details, establish a foreclosure feed or resolve paid-provider subscriptions. Keys, bindings and all existing integrations remain unchanged.
