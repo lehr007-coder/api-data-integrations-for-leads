@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrUpdateGhlContact } from '../src/ghl.ts';
+import { buildSync as buildGhl } from 'esbuild';
+const ghlCode = buildGhl({entryPoints:['src/ghl.ts'],bundle:true,write:false,platform:'node',format:'esm',logLevel:'silent'}).outputFiles[0].text;
+const { createOrUpdateGhlContact } = await import('data:text/javascript;base64,'+Buffer.from(ghlCode).toString('base64'));
 
 const lead = {
   tags: ['synthetic'], email: 'synthetic@example.invalid',
@@ -21,7 +23,7 @@ test('preserves all summary values privately without writing unverified CRM fiel
   });
   const result = await createOrUpdateGhlContact(env(async (key, body) => {
     events.push({ kind: 'archive', key, summary: JSON.parse(body) });
-  }), lead);
+  }), lead, { ownerApprovedRelease: true });
   assert.equal(result.ok, true);
   assert.deepEqual(events.map(e => e.kind), ['archive', 'fetch']);
   assert.equal(events[0].key, 'synthetic-reference.crm-summary.json');
@@ -39,7 +41,7 @@ test('preserves all summary values privately without writing unverified CRM fiel
 
 test('archive failure prevents any CRM request', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected CRM call'); });
-  const result = await createOrUpdateGhlContact(env(async () => { throw new Error('archive unavailable'); }), lead);
+  const result = await createOrUpdateGhlContact(env(async () => { throw new Error('archive unavailable'); }), lead, { ownerApprovedRelease: true });
   assert.equal(result.ok, false);
   assert.equal(fetch.mock.callCount(), 0);
 });
@@ -50,6 +52,6 @@ test('missing priority does not clear an existing CRM value', async t => {
     payload = JSON.parse(init.body);
     return Response.json({ contact: { id: 'synthetic-contact' } });
   });
-  await createOrUpdateGhlContact(env(async () => {}), { ...lead, leadPriorityLabel: undefined });
+  await createOrUpdateGhlContact(env(async () => {}), { ...lead, leadPriorityLabel: undefined }, { ownerApprovedRelease: true });
   assert.equal(Object.hasOwn(payload, 'customFields'), false);
 });

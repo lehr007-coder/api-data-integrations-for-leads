@@ -104,7 +104,7 @@ export async function adminReleaseRoute(request: Request, env: Env): Promise<Res
       ]))
     };
 
-    const ghl = await createOrUpdateGhlContact(env, lead);
+    const ghl = await createOrUpdateGhlContact(env, lead, { ownerApprovedRelease: true });
     await env.RAW_PAYLOADS.put(
       `${cloudflareRecordRef}.admin-release.json`,
       JSON.stringify({ releasedAt: new Date().toISOString(), input, ghl, lead }, null, 2),

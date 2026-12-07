@@ -1,3 +1,4 @@
+import { evaluateImportPolicy } from './import-policy';
 import type { NormalizedLead } from './types';
 
 export interface Env {
@@ -68,11 +69,24 @@ function buildContactPayload(env: Env, lead: NormalizedLead): Record<string, unk
   };
 }
 
-export async function createOrUpdateGhlContact(env: Env, lead: NormalizedLead): Promise<GhlSyncResult> {
+export async function createOrUpdateGhlContact(
+  env: Env,
+  lead: NormalizedLead,
+  options: { ownerApprovedRelease?: boolean } = {}
+): Promise<GhlSyncResult> {
   const url = `${env.GHL_BASE_URL}/contacts/upsert`;
   const payload = buildContactPayload(env, lead);
 
   try {
+    // A request-supplied tag is never release authorization. Screening evidence
+    // remains held even through the authenticated owner's manual-release lane.
+    if (lead.tags?.includes('screening-evidence-only')) {
+      return { ok: false, error: 'Unverified screening evidence cannot sync to GHL.' };
+    }
+    if (!options.ownerApprovedRelease) {
+      const decision = await evaluateImportPolicy(env, lead);
+      if (!decision.allowGhlSync) return { ok: false, error: decision.reason };
+    }
     await env.RAW_PAYLOADS.put(
       `${lead.cloudflareRecordRef}.crm-summary.json`,
       JSON.stringify({

@@ -85,9 +85,16 @@ export async function resetImportPolicy(env: Env): Promise<ImportPolicy> {
   return DEFAULT_IMPORT_POLICY;
 }
 
-export async function evaluateImportPolicy(env: Env, lead: NormalizedLead): Promise<ImportPolicyDecision> {
+export async function evaluateImportPolicy(env: Env, lead: NormalizedLead, options: { contactPending?: boolean } = {}): Promise<ImportPolicyDecision> {
   const policy = await loadImportPolicy(env);
   const leadType = lead.leadType;
+
+  if (lead.tags?.includes('screening-evidence-only')) {
+    return { allowGhlSync: false, reason: 'Unverified screening evidence cannot sync to GHL.', policy };
+  }
+  if (lead.complianceStatus !== 'approved' || lead.tags?.some(tag => ['manual-review-only', 'manual-review-required'].includes(tag))) {
+    return { allowGhlSync: false, reason: 'Lead requires explicit owner review before GHL sync.', policy };
+  }
 
   if (!policy.syncToGhl) {
     return { allowGhlSync: false, reason: 'GHL sync is disabled by admin import policy.', policy };
@@ -105,7 +112,7 @@ export async function evaluateImportPolicy(env: Env, lead: NormalizedLead): Prom
     return { allowGhlSync: false, reason: `${leadType} is not allowed by admin import policy.`, policy };
   }
 
-  if (policy.requireContactForGhl && !lead.email && !lead.phone) {
+  if (!options.contactPending && policy.requireContactForGhl && !lead.email && !lead.phone) {
     return { allowGhlSync: false, reason: 'Lead needs email or phone before GHL sync.', policy };
   }
 
