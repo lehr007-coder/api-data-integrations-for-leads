@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateImportPolicy, resetImportPolicy } from '../src/import-policy.ts';
 
-const lead = { leadType: 'property_enrichment', email: 'synthetic@example.invalid' };
+const lead = { leadType: 'property_enrichment', email: 'synthetic@example.invalid', tags: [], complianceStatus: 'approved' };
 const envWith = object => ({ RAW_PAYLOADS: { get: async () => object } });
 
 for (const [name, object] of [

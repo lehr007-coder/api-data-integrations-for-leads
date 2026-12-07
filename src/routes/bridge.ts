@@ -1,3 +1,4 @@
+import { evaluateImportPolicy } from '../import-policy';
 import { createOrUpdateGhlContact, type Env } from '../ghl';
 import type { NormalizedLead } from '../types';
 
@@ -247,6 +248,15 @@ export async function bridgeSyncReviewsToGhlRoute(request: Request, env: Env): P
     }
 
     const cloudflareRecordRef = crypto.randomUUID();
+    // Check global policy before using provider access; the writer checks again
+    // after mapping so concurrent policy changes cannot bypass the CRM gate.
+    const preflight = await evaluateImportPolicy(
+      env, mapRevieweeToGhlLead(cloudflareRecordRef, input, {}, []),
+      { contactPending: true }
+    );
+    if (!preflight.allowGhlSync) {
+      return Response.json({ ok: false, error: preflight.reason, importPolicy: preflight }, { status: 409 });
+    }
     const revieweeParams: Record<string, string | number | undefined> = {
       '$top': 1,
       '$expand': 'Reviews'
@@ -287,13 +297,13 @@ export async function bridgeSyncReviewsToGhlRoute(request: Request, env: Env): P
     );
 
     return Response.json({
-      ok: true,
+      ok: ghl.ok,
       cloudflareRecordRef,
       reviewCount: reviews.length,
       averageRating: averageRating(reviews),
       ghl,
       lead
-    });
+    }, { status: ghl.ok ? 200 : 409 });
   } catch (error) {
     return Response.json({
       ok: false,
