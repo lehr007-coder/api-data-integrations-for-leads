@@ -1,0 +1,16 @@
+{
+  "provider": "tracerfy",
+  "status": "PASS",
+  "environment": "provider-hosted-sandbox",
+  "synthetic": true,
+  "real_acceptance": false,
+  "record_reference": "tlt-qa-intake-synthetic",
+  "trace_request_id": "req_aedccd1c2c94ecb9b2ec76acaa4aefb0",
+  "dnc_request_id": "req_8f504adc52be0210f4124d4b67cecdec",
+  "trace_timestamp": "2026-12-08T15:43:47.000Z",
+  "dnc_timestamp": "2026-12-08T15:43:47.000Z",
+  "phone_fingerprint": "57f098e1ba960ce02ad02d24cb7cd495b6d1bf988ddab9e4a09ade92f945cc84",
+  "correlated_phone": true,
+  "route": "admin_hold",
+  "crm_write_allowed": false
+}

@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "balance": {
+    "credits": 0,
+    "negative_credits": 0,
+    "negative_dollars": 0,
+    "auto_topup": {
+      "enabled": false,
+      "threshold": 500,
+      "amount": 5000,
+      "has_payment_method": false
+    }
+  },
+  "plan": {
+    "enterprise_plan": null,
+    "label": "Pay-As-You-Go",
+    "monthly_credit_plans_available": true
+  },
+  "account_id": 15002,
+  "usage": {
+    "credits_used": 0,
+    "requests": 0,
+    "jobs": 0
+  },
+  "request_id": "req_0864d52d0447438ca96ed777ef7fee05",
+  "requestIdMatches": true,
+  "timestamp": "2026-12-08T15:39:51Z"
+}
