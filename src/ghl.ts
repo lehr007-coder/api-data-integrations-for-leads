@@ -120,10 +120,11 @@ export async function createOrUpdateGhlContact(
       return { ok: false, error: `GHL contact upsert failed ${res.status}: ${text}` };
     }
 
-    return {
-      ok: true,
-      contactId: body?.contact?.id || body?.id || body?.contactId
-    };
+    const contactId = body?.contact?.id || body?.id || body?.contactId;
+    if (typeof contactId !== 'string' || !contactId.trim()) {
+      return { ok: false, error: 'GHL response did not confirm a contact ID. Outcome requires independent review; do not retry automatically.' };
+    }
+    return { ok: true, contactId };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Unknown GHL sync error' };
   }

@@ -112,11 +112,11 @@ export async function adminReleaseRoute(request: Request, env: Env): Promise<Res
     );
 
     return Response.json({
-      ok: true,
+      ok: ghl.ok,
       cloudflareRecordRef,
       ghl,
       lead
-    });
+    }, { status: ghl.ok ? 200 : 409 });
   } catch (error) {
     return Response.json({
       ok: false,
