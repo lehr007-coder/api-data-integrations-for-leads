@@ -77,7 +77,7 @@ export async function intakeRoute(request: Request, env: Env): Promise<Response>
     const ghl = await createOrUpdateGhlContact(env, routedLead);
 
     return Response.json({
-      ok: true,
+      ok: ghl.ok,
       duplicate: false,
       cloudflareRecordRef,
       dedupeKey: dedupe.dedupeKey,
@@ -86,7 +86,7 @@ export async function intakeRoute(request: Request, env: Env): Promise<Response>
       compliance,
       feeder: initialFeeder,
       lead: routedLead
-    });
+    }, { status: ghl.ok ? 200 : 409 });
   } catch (error) {
     return Response.json({
       ok: false,

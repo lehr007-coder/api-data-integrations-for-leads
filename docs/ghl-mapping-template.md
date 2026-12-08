@@ -53,7 +53,9 @@ seller_intelligence_json
 
 ## Required Field ID Mapping
 
-Fill in actual GHL custom field IDs before production writes. Use the existing GHL field ID when it exists.
+The table below is the original full-CRM proposal, not the deployed writer's required fields. The implemented contact mapping uses native identity/address fields and `source`, plus only the exact `contact.lead_priority_label`. Native read-only verification on December 8, 2026 confirms that Single line Contact field is ID `1cFcY3afqETTyoIZf5g1`, distinct from the Ylopo-owned priority field. The writer's supported key-based mapping is unchanged; no field was created or repurposed.
+
+The remaining six implemented summary keys (`lead_type`, `lead_source`, `seller_equity`, `seller_estimated_value`, `compliance_status`, `cloudflare_record_ref`) map to existing private R2 `<reference>.crm-summary.json`, together with priority. Archive failure prevents the CRM call. These values do not require missing CRM field IDs for the evidence lane and are not claimed searchable in CRM. Other rows below remain future scope, not permission to substitute similarly named Ylopo/TOS fields.
 
 | Logical Field | Existing GHL Field Name | GHL Field ID | Required | Notes |
 |---|---|---:|---:|---|
@@ -63,7 +65,7 @@ Fill in actual GHL custom field IDs before production writes. Use the existing G
 | Estimated Value | seller_estimated_value |  | Yes | Reuse existing field |
 | Estimated Equity | seller_equity |  | Yes | Reuse existing field |
 | Intent Score | lead_intent_score |  | Yes | Reuse existing field |
-| Priority Label | lead_priority_label |  | Yes | Reuse existing field |
+| Priority Label | contact.lead_priority_label | 1cFcY3afqETTyoIZf5g1 | Yes when nonempty | Verified December 8; supported key-based writer |
 | Pipeline Suggestion | pipeline_suggestion |  | Yes | Reuse existing field |
 | AI Recommendation | ai_recommendation_message |  | Yes | Reuse existing field |
 | Activity Timeline | activity_timeline |  | Optional | Append-only note/log strategy preferred |

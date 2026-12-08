@@ -368,7 +368,7 @@ async function processAttomLead(env: Env, payload: IntakeLeadPayload, attomBody:
   const ghl = await createOrUpdateGhlContact(env, routedLead);
 
   return Response.json({
-    ok: true,
+    ok: ghl.ok,
     duplicate: false,
     cloudflareRecordRef,
     dedupeKey: dedupe.dedupeKey,
@@ -381,7 +381,7 @@ async function processAttomLead(env: Env, payload: IntakeLeadPayload, attomBody:
       matched: Boolean(firstProperty(attomBody)),
       status: attomBody?.status
     }
-  });
+  }, { status: ghl.ok ? 200 : 409 });
 }
 
 export function attomStatusRoute(env: Env): Response {
