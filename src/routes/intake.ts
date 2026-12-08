@@ -24,13 +24,6 @@ export async function intakeRoute(request: Request, env: Env): Promise<Response>
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!env.GHL_API_TOKEN) {
-      return Response.json({
-        ok: false,
-        error: 'GHL_API_TOKEN is not configured.'
-      }, { status: 503 });
-    }
-
     const payload = await request.json() as IntakeLeadPayload;
     const cloudflareRecordRef = crypto.randomUUID();
 
@@ -39,7 +32,22 @@ export async function intakeRoute(request: Request, env: Env): Promise<Response>
     const compliance = evaluateCompliance(scored);
     const compliantLead = applyComplianceDecision(scored, compliance);
 
-    const dedupe = await checkAndStoreDedupe(env.DEDUPE_KV, compliantLead);
+    const initialFeeder = evaluateDistributionReadiness(compliantLead);
+    const routedLead = applyDistributionDecision(compliantLead, initialFeeder);
+    const importDecision = await evaluateImportPolicy(env, routedLead);
+
+    if (importDecision.allowGhlSync && !env.GHL_API_TOKEN) {
+      return Response.json({
+        ok: false,
+        error: 'GHL_API_TOKEN is not configured.'
+      }, { status: 503 });
+    }
+
+    const dedupe = await checkAndStoreDedupe(env.DEDUPE_KV, compliantLead, () => env.RAW_PAYLOADS.put(
+      `${cloudflareRecordRef}.json`,
+      JSON.stringify({ receivedAt: new Date().toISOString(), payload }, null, 2),
+      { httpMetadata: { contentType: 'application/json' } }
+    ));
     if (dedupe.isDuplicate) {
       return Response.json({
         ok: true,
@@ -48,16 +56,6 @@ export async function intakeRoute(request: Request, env: Env): Promise<Response>
         message: 'Duplicate lead blocked before GHL creation.'
       });
     }
-
-    await env.RAW_PAYLOADS.put(
-      `${cloudflareRecordRef}.json`,
-      JSON.stringify({ receivedAt: new Date().toISOString(), payload }, null, 2),
-      { httpMetadata: { contentType: 'application/json' } }
-    );
-
-    const initialFeeder = evaluateDistributionReadiness(compliantLead);
-    const routedLead = applyDistributionDecision(compliantLead, initialFeeder);
-    const importDecision = await evaluateImportPolicy(env, routedLead);
 
     if (!importDecision.allowGhlSync) {
       await storeImportHold(env, cloudflareRecordRef, routedLead, importDecision);

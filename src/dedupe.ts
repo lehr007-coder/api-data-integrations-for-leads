@@ -23,7 +23,8 @@ export function buildDedupeKey(lead: NormalizedLead): string {
 
 export async function checkAndStoreDedupe(
   kv: KVNamespace,
-  lead: NormalizedLead
+  lead: NormalizedLead,
+  beforeStore?: () => Promise<unknown>
 ): Promise<DedupeResult> {
   const dedupeKey = buildDedupeKey(lead);
   const existing = await kv.get(dedupeKey);
@@ -31,6 +32,9 @@ export async function checkAndStoreDedupe(
   if (existing) {
     return { isDuplicate: true, dedupeKey };
   }
+
+  // A failed intake archive must not leave a dedupe marker that blocks recovery.
+  if (beforeStore) await beforeStore();
 
   await kv.put(
     dedupeKey,
