@@ -227,12 +227,18 @@ async function reviewPage(env: Env, objects: R2Object[], truncated: boolean) {
 }
 
 export async function recordListRoute(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const fullAccess = isAuthorized(request, env);
+  const reportAccess = request.method === 'GET' && url.pathname === '/records/list'
+    && url.searchParams.get('review') === '1'
+    && Boolean(env.REPORT_READ_TOKEN && env.REPORT_READ_TOKEN.length >= 32
+      && env.REPORT_READ_TOKEN !== env.WEBHOOK_SECRET
+      && request.headers.get('x-report-token') === env.REPORT_READ_TOKEN);
   try {
-    if (!isAuthorized(request, env)) {
+    if (!fullAccess && !reportAccess) {
       return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const url = new URL(request.url);
     const limit = boundedLimit(url.searchParams.get('limit'));
     const prefix = clean(url.searchParams.get('prefix'));
     const cursor = clean(url.searchParams.get('cursor'));
@@ -250,18 +256,18 @@ export async function recordListRoute(request: Request, env: Env): Promise<Respo
       review,
       truncated: listed.truncated,
       cursor: listed.truncated ? listed.cursor : undefined,
-      records: listed.objects.map((object) => ({
+      records: fullAccess ? listed.objects.map((object) => ({
         key: object.key,
         cloudflareRecordRef: recordRefFromKey(object.key),
         stage: stageFromKey(object.key),
         size: object.size,
         uploaded: object.uploaded?.toISOString()
-      }))
+      })) : undefined
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return Response.json({
       ok: false,
-      error: error instanceof Error ? error.message : 'Unknown record list error'
-    }, { status: 500 });
+      error: fullAccess && error instanceof Error ? error.message : 'Unable to read report.'
+    }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 }

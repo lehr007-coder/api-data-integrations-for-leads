@@ -6,6 +6,7 @@ export interface Env {
   GHL_LOCATION_ID: string;
   GHL_API_TOKEN?: string;
   WEBHOOK_SECRET?: string;
+  REPORT_READ_TOKEN?: string;
   ATTOM_API_KEY?: string;
   ATTOM_BASE_URL?: string;
   ATTOM_FORECLOSURE_ENDPOINT?: string;
