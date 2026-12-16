@@ -173,7 +173,11 @@ export async function createGhlContactNote(
     return { ok: false, error: `GHL note create failed ${res.status}: ${JSON.stringify(parsed)}` };
   }
 
-  return { ok: true, noteId: parsed?.note?.id || parsed?.id || parsed?.noteId };
+  const noteId = parsed?.note?.id || parsed?.id || parsed?.noteId;
+  if (typeof noteId !== 'string' || !noteId.trim()) {
+    return { ok: false, error: 'GHL response did not confirm a note ID. Outcome requires independent review; do not retry automatically.' };
+  }
+  return { ok: true, noteId };
 }
 
 export async function createGhlContactTask(
@@ -206,7 +210,11 @@ export async function createGhlContactTask(
     return { ok: false, error: `GHL task create failed ${res.status}: ${JSON.stringify(parsed)}` };
   }
 
-  return { ok: true, taskId: parsed?.task?.id || parsed?.id || parsed?.taskId };
+  const taskId = parsed?.task?.id || parsed?.id || parsed?.taskId;
+  if (typeof taskId !== 'string' || !taskId.trim()) {
+    return { ok: false, error: 'GHL response did not confirm a task ID. Outcome requires independent review; do not retry automatically.' };
+  }
+  return { ok: true, taskId };
 }
 
 export async function createReadyLeadActions(
